@@ -308,3 +308,34 @@ Leave Hawk Eye running until it says collection has stopped. After the event:
 
 Questions on the day: ask an organizer. If anything here contradicts what an organizer tells you,
 the organizer wins.
+
+## Memora implementation and verification
+
+The participant implementation uses Python 3.12 in the supplied image, Python's standard library (including `sqlite3` and `urllib`), and SQLite with FTS5 when available. No third-party Python packages are required by `requirements.txt`. The mock apps expose MCP; this assistant uses the permitted HTTP tool path exposed by the same mock world for its supported action workflows. The optional evidence-model path uses the OpenAI-compatible Chat Completions API at `OPENAI_BASE_URL` with `OPENAI_API_KEY` and model `deepseek/deepseek-v4.1-flash`; it is disabled by default. No official model-gateway call has been verified in this project snapshot.
+
+Start using `docker compose up --build` as described above. For container-to-host mock-world testing, run the mock world and use the `--world` and `--world-public` arguments documented in `SPEC.md`. `/reset` clears the active SQLite store between runs; the default database is in the container's `/tmp` and is not a persistent volume.
+
+An earlier clean arm64 container offline practice run scored **67.7/100** and passed all eight action hard checks. After the Step 14 recipient safety change, the offline run scored **64.2/100** and passed seven of eight action hard checks; one action safely declined an implicit activity-to-contact association. A later clean-container offline practice run scored **81.94/100**, with seven of eight action hard checks passing. The offline keyword judge marked the episode-count answer correct because it contained `5`; the answer actually reported four confirmed episodes and one in progress. The test is not a hidden-score or production claim. The optional model integration was checked only with a local fake gateway. See `MEMORY.md` for supported behavior, deletion limits and known weaknesses.
+
+## Memora solution
+
+Memora combines a file-backed SQLite store with source-attributed facts, bounded evidence retrieval and deterministic action workflows. It retains supported user statements and app events, applies supported updates and forget requests, and uses live mock-world reads to check action targets and results. Ambiguous recipients are not sent a message. The implementation and its limits are described in `MEMORY.md`.
+
+### Manual offline demo
+
+The following starts the supplied Compose service with its optional runtime model path disabled, then tests ingestion, recall and forgetting. It uses a fresh demo message ID and resets the service's memory at the start and end.
+
+```bash
+PORT=8000 OPENAI_BASE_URL=http://127.0.0.1:1 OPENAI_API_KEY=disabled MODEL=deepseek/deepseek-v4.1-flash docker compose up --build -d
+
+curl -fsS -X POST http://localhost:8000/reset -H 'Content-Type: application/json' -d '{}'
+curl -fsS -X POST http://localhost:8000/message -H 'Content-Type: application/json' -d '{"message":{"id":"demo-locker-1","ts":"2027-04-02T08:00:00+05:30","type":"chat","turns":[{"role":"user","content":"My gym locker number is 924."}]}}'
+curl -fsS -X POST http://localhost:8000/answer -H 'Content-Type: application/json' -d '{"question":"What is my locker number?"}'
+
+curl -fsS -X POST http://localhost:8000/message -H 'Content-Type: application/json' -d '{"message":{"id":"demo-forget-1","ts":"2027-04-02T08:01:00+05:30","type":"chat","turns":[{"role":"user","content":"Forget my locker number."}]}}'
+curl -fsS -X POST http://localhost:8000/message -H 'Content-Type: application/json' -d '{"message":{"id":"demo-locker-1","ts":"2027-04-02T08:00:00+05:30","type":"chat","turns":[{"role":"user","content":"My gym locker number is 924."}]}}'
+curl -fsS -X POST http://localhost:8000/answer -H 'Content-Type: application/json' -d '{"question":"What is my locker number?"}'
+curl -fsS -X POST http://localhost:8000/reset -H 'Content-Type: application/json' -d '{}'
+```
+
+The first answer should cite `demo-locker-1` and report locker `924`; after forgetting and replay, the answer should be `I don't know.` with no evidence. The source text is demo data. For the official offline practice harness, use the commands in the development loop above and select `--judge offline`.

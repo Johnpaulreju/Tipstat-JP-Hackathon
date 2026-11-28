@@ -1,0 +1,5 @@
+# Session export notes
+
+`codex-rollout-01a22066.jsonl` is a snapshot of the available Codex session whose working directory is this project. Its recorded turn contexts identify `gpt-6.1-terra`. The export preserves the session's JSONL records and was reserialized to redact detected credential values and credential-like tokens, email addresses, and the local user home path. No non-project session was deliberately included. The export was produced while the session was active, so it ends at the snapshot boundary; review it before publishing and refresh it after the session finishes if a complete final record is required. Automated redaction cannot prove that all private material has been removed.
+
+Research-folder excerpts were removed from command-output fields, including short copied reference excerpts. This trims tool output, not the design conversation. A short literal command fragment that overlapped a research example was also removed from command metadata; unrelated generic metadata was retained after a private overlap review. The surrounding records were retained. The source session remains local; automated scans cannot rule out all private content.

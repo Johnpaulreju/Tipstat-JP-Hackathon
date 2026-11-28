@@ -1,36 +1,35 @@
-# MEMORY.md
+# Memora: implemented memory design
 
-Copy this into your repo and fill it in. About a page. This is read by the judges
-alongside your code, and it is where your design earns its marks.
+## What is stored
 
-## 1. What I store, and what I throw away
-<!-- What makes a fact worth keeping? What do you deliberately drop? How do you separate
-     what the user SAID from what you INFERRED, and from what merely appeared in content
-     they pasted or forwarded? -->
+Memora receives one message at a time and stores a limited set of supported facts: gift ideas, gym times, message cutoffs, calendar commitments, family events, confirmed flights, pending gifts, meal plans and cancellations, and activity/contact associations. It also keeps short source excerpts for locker and episode questions, attributed work requests and deadlines, casual meetup suggestions, routines and attendance observations. Most extraction is intentionally narrow and deterministic. Unsupported text, assistant speculation, and instructions embedded in external content are not accepted as user preferences. App event fields can supply attributed calendar evidence. Not every paraphrase or fact is supported.
 
-## 2. How it is stored
-<!-- Schema, index, embeddings, graph, whatever. Why this shape? -->
+## Storage and retrieval
 
-## 3. What happens at recall time
-<!-- Retrieval, ranking, how you stay inside 4,000 tokens per question, and when you say "I do not know". -->
+A file-backed SQLite database (default `/tmp/memora-memory.sqlite3`, configurable via `MEMORA_DB_PATH`) holds separate records, message receipts and the latest supplied timestamp. `/reset` clears the active tables and FTS index. Data lasts across requests in the same container but is not guaranteed to survive container recreation. SQLite FTS5 indexes eligible excerpts when available; a bounded lexical fallback is used otherwise. Primary keys index message receipts, keyed facts and event IDs; the excerpt FTS5 table is maintained by insert and delete triggers. Other records are searched in small bounded sets; this is not a general graph or vector database. The image tested in Step 12 had SQLite 3.46.1 with FTS5.
 
-## 4. How a fact changes
-<!-- A new fact contradicts an old one: what happens? How do you avoid drifting away from
-     what was actually said when you consolidate? -->
+Answers first use the matching structured handler, then bounded excerpt retrieval for supported locker, episode, work, routine and casual-suggestion questions. Message-backed answers cite source IDs and excerpts. A verified calendar tool result is represented in the trace without inventing a message ID. Missing or ambiguous information returns `I don't know.` The optional evidence-model path is disabled by default; when explicitly enabled, it uses the configured gateway, makes at most one call, checks a conservative input bound against 4,000, and rejects invalid citations or an unsupported answer. It is deliberately restrictive and is not a general model-backed reader.
 
-## 5. What a delete removes
-<!-- The user says "forget X". What goes? What about things you derived from X? -->
+## Changes and forgetting
 
-## 6. The agent
-<!-- How /act decides which tools to call, and what stops it acting on something that was
-     cancelled, deleted or never confirmed. -->
+Attributable work-deadline updates retain their message source and are reconciled using conservative project-word matching; ambiguous project matches abstain. Source evidence for a work request identifies a Slack handle rather than an unsupported full name. Direct routine and gift corrections replace their respective current records. Gym records store observed time separately from day-precision effective intervals. Explicit supported corrections invalidate the affected assertion; bounded older history does not automatically become current. Calendar events use stable event IDs and keep the event status, personal RSVP and their sources separately. Accepted, tentative and declined RSVP messages from the user or assistant update personal attendance, not event cancellation. An attempted reschedule marks the stored event uncertain before the external write; a verified read, including an already-set retry, reconciles its time with tool provenance. Failed or unconfirmed reads leave recall uncertain. Social-plan cancellations retain their source and status. Flight-to-event linking is a constrained inference using a unique destination and departure within seven days, not an explicit source relationship. Missing or competing matches result in uncertainty.
 
-## 7. Cost
-<!-- LLM calls per message and per answer, and what you did to keep them down. -->
+Supported explicit forget requests delete the relevant active rows and related excerpt/index entries; message-ID receipts prevent the same ingested IDs from restoring them. Reset clears receipts as well. This is application-level behavior verified for specific supported phrasings and surfaces, not a guarantee of complete semantic forgetting, forensic disk erasure, backup deletion or provider-side deletion. The parser and deletion coverage remain narrow. Source text and tool output do not authorize actions; deterministic code handles the supported operations.
 
-## 8. Tools I coded with
-<!-- Assistants and models used (e.g. Claude Code / claude-sonnet-5-5, Codex / deepseek-v4.1-flash).
-     Your raw sessions go in prompt_history/. -->
+## Agent, cost and test evidence
 
-## 9. With another day
-<!-- What you would fix first, and what you know is weak. -->
+`/act` supports specific reminder, calendar, cancellation, scheduling and messaging patterns. It checks current mock-world state, resolves recipients conservatively, verifies writes where the tools permit, and avoids repeats in the tested paths. Reminder listing has no pagination or search: when 50 returned open reminders do not include a match, the system declines to create because older matches may be hidden. A match visible in that response is treated as already set. Scheduling uses the source clock's local offset, a three-hour pre-flight buffer and the remainder of the flight day; gym blocks assume one hour. Activity-to-contact association and unique destination/date linking are heuristics, not guarantees. General messaging, broad natural-language interpretation, complete temporal and cancellation handling, and comprehensive privacy protection remain unfinished.
+
+The earlier clean arm64 Compose **offline practice** run scored **67.7/100**, with all eight practice action hard checks passing and the same 28 outcomes as the local Step 11 run. After tightening activity-to-contact linking in Step 14, the final offline run scored **64.2/100** with **7 of 8** action hard checks passing: the remaining case is safely declined because its activity association is implicit. A later local **offline practice** run scored **81.9/100** (questions 79.77, actions 85.2), with the same 7 of 8 action hard checks passing. This is not a hidden-test score. The offline keyword judge marked the episode-count case correct because the response contained `5`; the actual response stated four confirmed episodes and one in progress. The runtime model was disabled for that run. A separate local fake endpoint verified one cited fallback response and one simulated call; the official model gateway and its real output/cost were not tested. No actual model-call cost or production latency is claimed.
+
+## Coding tools and next work
+
+The participant supplied the SQLite-based architecture, the project plan and the milestone requirements, and reviewed and directed the changes. Codex analyzed the starter, implemented the requested mechanisms and tests, and reported results and limitations; the project session records the actual discussion and should be consulted for the precise division of decisions. Codex was used for this project. The available session's turn contexts identify `gpt-6.1-terra`; the participant reported extra-high reasoning effort. The project-scoped session export is in `prompt_history/` and is a redacted snapshot taken during this task. Any other assistants, sessions or model usage not present in that export must be disclosed by the participant.
+
+With more time, improve generalization beyond strict patterns, provenance and deletion coverage, event and contact disambiguation, action safety and error recovery; evaluate against broader synthetic cases and the official gateway within authorized budgets. Do not treat passing the practice set as proof of hidden-test performance or production readiness.
+
+## Design reasons and development
+
+SQLite keeps the shared memory local and makes source IDs, updates and deletion inspectable without a separate service. Structured records support deterministic recall and current-world action checks; FTS5 is a derived index for retained excerpts, with a lexical fallback. The implementation deliberately favors narrow, attributable patterns and abstention over guessing identities, dates or unconfirmed facts. The recipient guard requires activity evidence before resolving an ambiguous person.
+
+Development began with the starter and an offline baseline, then added the shared gift-reminder path, temporal gym history, grounded preferences and commitments, verified calendar changes, bounded evidence retrieval, cancellation handling, travel-aware scheduling, and messaging safeguards. A Step 14 audit exposed an unsafe recipient association; tightening it reduced the practice action hard checks from eight to seven. Subsequent recall work used the saved Step 14 baseline and synthetic correction, deletion and replay checks. The clean candidate's offline practice score was 81.94/100: questions 79.77, actions 85.2, with zero model calls through a local mock gateway. The offline keyword judge can overcredit the episode-count answer; this is not a hidden-test result.

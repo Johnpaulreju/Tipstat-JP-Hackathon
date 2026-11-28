@@ -5,3 +5,11 @@ __pycache__/
 .venv/
 .DS_Store
 hawk-eye-collector*
+
+.env.local
+
+# Keep local research and private environment variants out of Git.
+.env.*
+!.env.example
+[Mm][Yy]_[Rr][Ee][Ss][Ee][Aa][Rr][Cc][Hh]_[Mm][Dd]/
+**/[Mm][Yy]_[Rr][Ee][Ss][Ee][Aa][Rr][Cc][Hh]_[Mm][Dd]/

@@ -4,3 +4,11 @@ runs/
 __pycache__/
 *.pyc
 .venv/
+.env.*
+prompt_history/
+
+# Keep local research and environment variants out of build contexts.
+[Mm][Yy]_[Rr][Ee][Ss][Ee][Aa][Rr][Cc][Hh]_[Mm][Dd]/
+**/[Mm][Yy]_[Rr][Ee][Ss][Ee][Aa][Rr][Cc][Hh]_[Mm][Dd]/
+**/.env
+**/.env.*
